@@ -56,7 +56,18 @@ COPY ./packages/twenty-shared /app/packages/twenty-shared
 COPY ./packages/twenty-client-sdk /app/packages/twenty-client-sdk
 COPY ./packages/twenty-server /app/packages/twenty-server
 
-RUN npx nx run twenty-server:lingui:extract && \
+# BuildKit can run the server and frontend stages concurrently. Keep Lingui's
+# worker pool serial in this constrained image build to avoid its 10-second
+# worker initialisation timeout.
+RUN sed -i 's/lingui extract --overwrite --clean/lingui extract --overwrite --clean --workers 1/' /app/packages/twenty-server/project.json && \
+    sed -i 's/lingui compile --typescript/lingui compile --typescript --workers 1/' /app/packages/twenty-server/project.json && \
+    sed -i 's/lingui extract --overwrite --clean/lingui extract --overwrite --clean --workers 1/' /app/packages/twenty-emails/project.json && \
+    sed -i 's/lingui compile --typescript/lingui compile --typescript --workers 1/' /app/packages/twenty-emails/project.json && \
+    grep -Fq 'lingui extract --overwrite --clean --workers 1' /app/packages/twenty-server/project.json && \
+    grep -Fq 'lingui compile --typescript --workers 1' /app/packages/twenty-server/project.json && \
+    grep -Fq 'lingui extract --overwrite --clean --workers 1' /app/packages/twenty-emails/project.json && \
+    grep -Fq 'lingui compile --typescript --workers 1' /app/packages/twenty-emails/project.json && \
+    npx nx run twenty-server:lingui:extract && \
     npx nx run twenty-server:lingui:compile && \
     npx nx run twenty-emails:lingui:extract && \
     npx nx run twenty-emails:lingui:compile
@@ -79,7 +90,13 @@ COPY ./packages/twenty-ui /app/packages/twenty-ui
 COPY ./packages/twenty-shared /app/packages/twenty-shared
 COPY ./packages/twenty-sdk /app/packages/twenty-sdk
 COPY ./packages/twenty-client-sdk /app/packages/twenty-client-sdk
-RUN npx nx run twenty-front:lingui:extract && \
+# Keep frontend Lingui serial as well; the stock parallel-worker extraction
+# was observed to hit the same worker initialisation timeout in the image build.
+RUN sed -i 's/lingui extract --overwrite --clean/lingui extract --overwrite --clean --workers 1/' /app/packages/twenty-front/project.json && \
+    sed -i 's/lingui compile --typescript/lingui compile --typescript --workers 1/' /app/packages/twenty-front/project.json && \
+    grep -Fq 'lingui extract --overwrite --clean --workers 1' /app/packages/twenty-front/project.json && \
+    grep -Fq 'lingui compile --typescript --workers 1' /app/packages/twenty-front/project.json && \
+    npx nx run twenty-front:lingui:extract && \
     npx nx run twenty-front:lingui:compile
 # To skip the memory-intensive frontend build, pre-build on the host:
 #   npx nx build twenty-front
