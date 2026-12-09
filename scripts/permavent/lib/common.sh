@@ -62,6 +62,12 @@ permavent_assert_repository_layout() {
     permavent_fail "Repository package.json was not found at ${PERMAVENT_REPOSITORY_ROOT}."
   [[ -f "${PERMAVENT_REPOSITORY_ROOT}/packages/twenty-docker/twenty/Dockerfile" ]] ||
     permavent_fail "The Twenty production Dockerfile was not found."
+  [[ -x "${PERMAVENT_SCRIPT_ROOT}/build-production-image.sh" ]] ||
+    permavent_fail "The Permavent production image build helper is missing or not executable."
+  [[ -x "${PERMAVENT_SCRIPT_ROOT}/verify-production-image.sh" ]] ||
+    permavent_fail "The Permavent production image verification helper is missing or not executable."
+  grep -Fxq 'packages/twenty-front/build' "${PERMAVENT_REPOSITORY_ROOT}/.dockerignore" ||
+    permavent_fail 'The Docker build context must exclude packages/twenty-front/build.'
 }
 
 permavent_current_branch() {
