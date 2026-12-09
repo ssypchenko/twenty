@@ -6,6 +6,11 @@ import { TabSettingsPlacementSection } from '@/side-panel/pages/page-layout/comp
 import { WidgetVisibilitySettingItem } from '@/side-panel/pages/page-layout/components/WidgetVisibilitySettingItem';
 import { TAB_SETTINGS_SELECTABLE_ITEM_IDS } from '@/side-panel/pages/page-layout/constants/settings/TabSettingsSelectableItemIds';
 import { getTabSettingsPlacementItems } from '@/side-panel/pages/page-layout/utils/getTabSettingsPlacementItems';
+import {
+  PERMAVENT_OPENING_TAB_SETTINGS_ITEM_ID,
+  PermaventOpeningTabSettingsItem,
+  type PermaventOpeningTabSettings,
+} from '@/side-panel/permavent-company-wide-side-panel/components/PermaventOpeningTabSettingsItem';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { SelectableListItem } from '@/ui/layout/selectable-list/components/SelectableListItem';
@@ -35,6 +40,7 @@ type RegularTabSettingsContentProps = {
   onDuplicate: () => void;
   onResetToDefault: () => void;
   onDelete: () => void;
+  openingTabSettings?: PermaventOpeningTabSettings;
 };
 
 export const RegularTabSettingsContent = ({
@@ -52,6 +58,7 @@ export const RegularTabSettingsContent = ({
   onDuplicate,
   onResetToDefault,
   onDelete,
+  openingTabSettings,
 }: RegularTabSettingsContentProps) => {
   const { t } = useLingui();
   const { openDialog } = useDialog();
@@ -83,6 +90,7 @@ export const RegularTabSettingsContent = ({
     ...(isWidgetConditionalAvailabilityEnabled
       ? [TAB_SETTINGS_SELECTABLE_ITEM_IDS.VISIBILITY_RESTRICTION]
       : []),
+    ...(openingTabSettings ? [PERMAVENT_OPENING_TAB_SETTINGS_ITEM_ID] : []),
     TAB_SETTINGS_SELECTABLE_ITEM_IDS.DUPLICATE,
     TAB_SETTINGS_SELECTABLE_ITEM_IDS.RESET_TO_DEFAULT,
     ...(canDelete ? [TAB_SETTINGS_SELECTABLE_ITEM_IDS.DELETE] : []),
@@ -93,6 +101,12 @@ export const RegularTabSettingsContent = ({
       <SidePanelList selectableItemIds={selectableItemIds}>
         <TabSettingsPlacementSection items={placementItems} />
         <SidePanelGroup heading={t`Manage`}>
+          {openingTabSettings && (
+            <PermaventOpeningTabSettingsItem
+              isOpeningTab={openingTabSettings.isOpeningTab}
+              onSetOpeningTab={openingTabSettings.onSetOpeningTab}
+            />
+          )}
           {isWidgetConditionalAvailabilityEnabled && (
             <WidgetVisibilitySettingItem
               itemId={TAB_SETTINGS_SELECTABLE_ITEM_IDS.VISIBILITY_RESTRICTION}

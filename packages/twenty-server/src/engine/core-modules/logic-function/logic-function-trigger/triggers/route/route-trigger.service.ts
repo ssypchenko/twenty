@@ -6,12 +6,19 @@ import { Request } from 'express';
 import { match } from 'path-to-regexp';
 import { assertIsDefinedOrThrow, isDefined } from 'twenty-shared/utils';
 import { IsNull, Not } from 'typeorm';
-import { HTTPMethod } from 'twenty-shared/types';
+import {
+  HTTPMethod,
+  type PermaventLogicFunctionActorContext,
+  type PermaventSalesScope,
+} from 'twenty-shared/types';
 import { WorkspaceActivationStatus } from 'twenty-shared/workspace';
 
 import { AuthException } from 'src/engine/core-modules/auth/auth.exception';
+import { JwtTokenTypeEnum } from 'src/engine/core-modules/auth/types/jwt-token-type.enum';
 import { isUsageRefusedError } from 'src/engine/core-modules/billing/utils/is-usage-refused-error.util';
 import { AccessTokenService } from 'src/engine/core-modules/auth/token/services/access-token.service';
+import { buildUserAuthContext } from 'src/engine/core-modules/auth/utils/build-user-auth-context.util';
+import { PermaventSalesScopeService } from 'src/engine/core-modules/permavent-sales-scope/permavent-sales-scope.service';
 import { type RawAuthContext } from 'src/engine/core-modules/auth/types/raw-auth-context.type';
 import { WorkspaceDomainsService } from 'src/engine/core-modules/domain/workspace-domains/services/workspace-domains.service';
 import {
@@ -27,6 +34,7 @@ import {
 import { LogicFunctionTriggerService } from 'src/engine/core-modules/logic-function/logic-function-trigger/logic-function-trigger.service';
 import { type RouteTriggerResponse } from 'src/engine/core-modules/logic-function/logic-function-trigger/triggers/route/utils/route-trigger-response.util';
 import { sanitizeRouteTriggerPath } from 'src/engine/core-modules/logic-function/logic-function-trigger/triggers/route/utils/sanitize-route-trigger-path.util';
+import { getUserSessionVariantFromImpersonationContext } from 'src/engine/guards/utils/get-user-session-variant-from-impersonation-context.util';
 import {
   LogicFunctionException,
   LogicFunctionExceptionCode,
@@ -59,6 +67,7 @@ export class RouteTriggerService {
   constructor(
     private readonly accessTokenService: AccessTokenService,
     private readonly logicFunctionTriggerService: LogicFunctionTriggerService,
+    private readonly permaventSalesScopeService: PermaventSalesScopeService,
     private readonly workspaceDomainsService: WorkspaceDomainsService,
     private readonly twentyConfigService: TwentyConfigService,
     @InjectWorkspaceScopedRepository(LogicFunctionEntity)
@@ -294,6 +303,8 @@ export class RouteTriggerService {
 
     let userWorkspaceId: string | null = null;
     let userId: string | null = null;
+    let permaventSalesScope: PermaventSalesScope | null = null;
+    let permaventActorContext: PermaventLogicFunctionActorContext | null = null;
 
     if (httpRouteSettings?.isAuthRequired) {
       const routeAuthenticationContext =
@@ -324,6 +335,37 @@ export class RouteTriggerService {
 
       userWorkspaceId = routeAuthenticationContext.userWorkspaceId ?? null;
       userId = routeAuthenticationContext.user?.id ?? null;
+      const userSessionVariant =
+        routeAuthenticationContext.tokenType === JwtTokenTypeEnum.PLAYGROUND
+          ? 'playground'
+          : getUserSessionVariantFromImpersonationContext(
+              routeAuthenticationContext.impersonationContext,
+            );
+
+      // Only a validated authenticated user may receive a server-derived ERP identity and scope.
+      if (
+        userSessionVariant === 'standard' &&
+        isDefined(routeAuthenticationContext.userWorkspaceId) &&
+        isDefined(routeAuthenticationContext.user) &&
+        isDefined(routeAuthenticationContext.workspaceMemberId) &&
+        isDefined(routeAuthenticationContext.workspaceMember)
+      ) {
+        const userAuthContext = buildUserAuthContext({
+          workspace: routeAuthenticationContext.workspace,
+          userWorkspaceId: routeAuthenticationContext.userWorkspaceId,
+          user: routeAuthenticationContext.user,
+          workspaceMemberId: routeAuthenticationContext.workspaceMemberId,
+          workspaceMember: routeAuthenticationContext.workspaceMember,
+          userSessionVariant,
+        });
+
+        [permaventSalesScope, permaventActorContext] = await Promise.all([
+          this.permaventSalesScopeService.resolveErpSalesScope(userAuthContext),
+          this.permaventSalesScopeService.resolveLogicFunctionActorContext(
+            userAuthContext,
+          ),
+        ]);
+      }
     }
 
     let outcome;
@@ -338,6 +380,8 @@ export class RouteTriggerService {
         forwardAllHeaders: isPublicDomain,
         userId,
         userWorkspaceId,
+        permaventSalesScope,
+        permaventActorContext,
       });
     } catch (error) {
       if (

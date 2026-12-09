@@ -1,6 +1,10 @@
 import { type RawBodyRequest } from '@nestjs/common';
 import { type Request } from 'express';
-import { type LogicFunctionEvent } from 'twenty-shared/types';
+import {
+  type LogicFunctionEvent,
+  type PermaventLogicFunctionActorContext,
+  type PermaventSalesScope,
+} from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { isObject, isString } from '@sniptt/guards';
 
@@ -162,6 +166,8 @@ export const buildLogicFunctionEvent = ({
   forwardableCredentialHeaderName,
   identityAssertionHeaderName,
   userWorkspaceId,
+  permaventSalesScope = null,
+  permaventActorContext = null,
 }: {
   request: Pick<
     RawBodyRequest<Request>,
@@ -173,6 +179,8 @@ export const buildLogicFunctionEvent = ({
   forwardableCredentialHeaderName?: typeof SERVER_ROUTE_FORWARDABLE_CREDENTIAL_HEADER_NAME;
   identityAssertionHeaderName?: string;
   userWorkspaceId: string | null;
+  permaventSalesScope?: PermaventSalesScope | null;
+  permaventActorContext?: PermaventLogicFunctionActorContext | null;
 }): LogicFunctionEvent => {
   const rawBody = extractRawBody(request);
 
@@ -196,5 +204,7 @@ export const buildLogicFunctionEvent = ({
       },
     },
     userWorkspaceId,
+    permaventSalesScope,
+    permaventActorContext,
   };
 };

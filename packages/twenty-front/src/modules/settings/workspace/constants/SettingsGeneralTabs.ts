@@ -5,5 +5,6 @@ export const SETTINGS_GENERAL_TABS = {
     SECURITY: 'security',
     PRIVACY: 'privacy',
     LOGS: 'logs',
+    USER_ACTIVITY_LOG: 'user-activity-log',
   },
 } as const;

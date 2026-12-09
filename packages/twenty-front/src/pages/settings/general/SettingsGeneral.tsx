@@ -15,6 +15,7 @@ import { DeleteWorkspace } from '@/settings/profile/components/DeleteWorkspace';
 import { SettingsPrivacy } from '@/settings/privacy/components/SettingsPrivacy';
 import { useHasPrivacySettings } from '@/settings/privacy/hooks/useHasPrivacySettings';
 import { SettingsSecuritySettings } from '@/settings/security/components/SettingsSecuritySettings';
+import { SettingsUserActivityLog } from '@/settings/security/components/SettingsUserActivityLog';
 import { getAccessibleSettingsPageDefinition } from '@/settings/utils/getAccessibleSettingsPageDefinition';
 import { NameField } from '@/settings/workspace/components/NameField';
 import { SETTINGS_GENERAL_PAGE } from '@/settings/workspace/constants/SettingsGeneralPage';
@@ -73,6 +74,11 @@ export const SettingsGeneral = () => {
     ...(isSecurityTabAccessible
       ? [
           ...privacyTabs,
+          {
+            id: SETTINGS_GENERAL_TABS.TABS_IDS.USER_ACTIVITY_LOG,
+            title: t`User activity log`,
+            Icon: IconHistory,
+          },
           ...(isLogConsoleAllowed
             ? []
             : [
@@ -98,6 +104,10 @@ export const SettingsGeneral = () => {
 
     if (activeTabId === SETTINGS_GENERAL_TABS.TABS_IDS.PRIVACY) {
       return <SettingsPrivacy />;
+    }
+
+    if (activeTabId === SETTINGS_GENERAL_TABS.TABS_IDS.USER_ACTIVITY_LOG) {
+      return <SettingsUserActivityLog />;
     }
 
     return (

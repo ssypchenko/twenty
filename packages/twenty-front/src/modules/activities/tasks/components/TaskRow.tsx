@@ -92,9 +92,11 @@ const StyledCheckboxContainer = styled.div`
 export const TaskRow = ({
   task,
   divider = false,
+  showTargets = true,
 }: {
   task: Task;
   divider?: boolean;
+  showTargets?: boolean;
 }) => {
   const { t } = useLingui();
   const theme = useTheme();
@@ -157,7 +159,7 @@ export const TaskRow = ({
             {beautifyExactDate(task.dueAt)}
           </StyledDueDate>
         )}
-        {
+        {showTargets && (
           <Card.Control render={<StyledActivityTargetsContainer />}>
             <FieldContextProvider
               objectNameSingular={StandardObjectNameSingular.Task}
@@ -177,7 +179,7 @@ export const TaskRow = ({
               </StopPropagationContainer>
             </FieldContextProvider>
           </Card.Control>
-        }
+        )}
       </StyledRightSideContainer>
     </ActivityRow>
   );

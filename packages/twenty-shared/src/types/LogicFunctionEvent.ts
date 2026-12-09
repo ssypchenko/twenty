@@ -1,3 +1,6 @@
+import { type PermaventLogicFunctionActorContext } from './PermaventLogicFunctionActorContext';
+import { type PermaventSalesScope } from './PermaventSalesScope';
+
 export type LogicFunctionEvent<TBody = object> = {
   headers: Record<string, string | undefined>;
   queryStringParameters: Record<string, string | undefined>;
@@ -15,4 +18,8 @@ export type LogicFunctionEvent<TBody = object> = {
   // when the trigger fires without a user (cron, database events) or when
   // auth is disabled.
   userWorkspaceId: string | null;
+  // Server-resolved scope for authenticated Permavent routes. Request fields cannot override it.
+  permaventSalesScope?: PermaventSalesScope | null;
+  // Server-resolved actor context for authenticated Permavent routes.
+  permaventActorContext?: PermaventLogicFunctionActorContext | null;
 };

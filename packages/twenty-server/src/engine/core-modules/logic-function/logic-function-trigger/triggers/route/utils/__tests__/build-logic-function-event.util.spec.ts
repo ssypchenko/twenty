@@ -6,6 +6,10 @@ import {
   normalizePathParameters,
   normalizeQueryStringParameters,
 } from 'src/engine/core-modules/logic-function/logic-function-trigger/triggers/route/utils/build-logic-function-event.util';
+import {
+  type PermaventLogicFunctionActorContext,
+  type PermaventSalesScope,
+} from 'twenty-shared/types';
 
 describe('filterRequestHeaders', () => {
   it('should filter headers based on allowed names', () => {
@@ -432,7 +436,42 @@ describe('buildLogicFunctionEvent', () => {
         },
       },
       userWorkspaceId: 'uws-1',
+      permaventSalesScope: null,
+      permaventActorContext: null,
     });
+  });
+
+  it('keeps Permavent actor data server-derived and separate from request body fields', () => {
+    const permaventSalesScope: PermaventSalesScope = {
+      mode: 'ASSIGNED',
+      salesRepCodes: ['DT'],
+      primarySalesRepCode: 'DT',
+    };
+    const permaventActorContext: PermaventLogicFunctionActorContext = {
+      workspaceMemberId: 'member-server',
+      userEmail: 'actor@example.test',
+      roleUniversalIdentifier: null,
+      isRestrictedSalesRep: true,
+    };
+    const request = createMockRequest({
+      body: {
+        permaventSalesScope: { mode: 'ALL', salesRepCodes: [] },
+        permaventActorContext: { workspaceMemberId: 'member-spoofed' },
+      },
+    });
+
+    const result = buildLogicFunctionEvent({
+      request,
+      pathParameters: {},
+      forwardedRequestHeaders: [],
+      userWorkspaceId: 'uws-1',
+      permaventSalesScope,
+      permaventActorContext,
+    });
+
+    expect(result.permaventSalesScope).toEqual(permaventSalesScope);
+    expect(result.permaventActorContext).toEqual(permaventActorContext);
+    expect(result.body).not.toEqual(permaventSalesScope);
   });
 
   it('should preserve the request path as-is', () => {

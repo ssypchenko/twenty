@@ -24,6 +24,6 @@ import { WorkspaceQueryExecutorModule } from 'src/engine/workspace-query-executo
     PermissionsModule,
   ],
   providers: [WorkspaceOrmManager, WorkspaceDataSourceService],
-  exports: [WorkspaceOrmManager],
+  exports: [WorkspaceOrmManager, WorkspaceDataSourceService],
 })
 export class TwentyOrmModule {}

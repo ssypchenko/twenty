@@ -7,6 +7,7 @@ import { ApiAccessLogMiddleware } from 'src/engine/middlewares/api-access-log.mi
 import { CookieSessionCsrfMiddleware } from 'src/engine/middlewares/cookie-session-csrf.middleware';
 import { MiddlewareService } from 'src/engine/middlewares/middleware.service';
 import { UserSessionModule } from 'src/engine/core-modules/user-session/user-session.module';
+import { PermaventDelegatedApiModule } from 'src/engine/core-modules/permavent-delegated-api/permavent-delegated-api.module';
 import { WorkspaceCacheStorageModule } from 'src/engine/workspace-cache-storage/workspace-cache-storage.module';
 
 @Module({
@@ -16,6 +17,7 @@ import { WorkspaceCacheStorageModule } from 'src/engine/workspace-cache-storage/
     TokenModule,
     JwtModule,
     UserSessionModule,
+    PermaventDelegatedApiModule,
   ],
   providers: [
     MiddlewareService,

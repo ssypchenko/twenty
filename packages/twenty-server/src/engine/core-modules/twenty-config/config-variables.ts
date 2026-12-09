@@ -76,6 +76,81 @@ import {
 export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Resolve Permavent ERP sales scope for authenticated Logic Functions',
+    isEnvOnly: true,
+    isHiddenInAdminPanel: true,
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  PERMAVENT_ERP_SALES_SCOPE_ENABLED = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Expand the Permavent My Companies view marker for active Sales Rep assignments',
+    isEnvOnly: true,
+    isHiddenInAdminPanel: true,
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  PERMAVENT_MY_COMPANIES_FOCUS_ENABLED = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description: 'Enable trusted delegated user context for approved API keys',
+    isEnvOnly: true,
+    isHiddenInAdminPanel: true,
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  PERMAVENT_DELEGATED_API_CONTEXT_ENABLED = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Comma-separated non-secret API key IDs approved for delegated user context',
+    isEnvOnly: true,
+    isHiddenInAdminPanel: true,
+    type: ConfigVariableType.STRING,
+  })
+  @IsOptional()
+  PERMAVENT_DELEGATED_API_KEY_IDS = '';
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description: 'Enable the Permavent authenticated user activity audit log',
+    isEnvOnly: true,
+    isHiddenInAdminPanel: true,
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  PERMAVENT_USER_AUDIT_ENABLED = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Number of days to retain Permavent user activity audit entries',
+    isEnvOnly: true,
+    isHiddenInAdminPanel: true,
+    type: ConfigVariableType.NUMBER,
+  })
+  @IsOptional()
+  @CastToPositiveNumber()
+  PERMAVENT_USER_AUDIT_RETENTION_DAYS = 365;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description: 'Enable Permavent Weekly Sales Report Logic Functions',
+    isEnvOnly: true,
+    isHiddenInAdminPanel: true,
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  PERMAVENT_WEEKLY_SALES_REPORT_ENABLED = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
     description: 'Enable or disable password authentication for users',
     type: ConfigVariableType.BOOLEAN,
   })
@@ -942,7 +1017,7 @@ export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.CODE_INTERPRETER_CONFIG,
     description:
-      'Code interpreter driver type - LOCAL for development (unsafe), E2B for sandboxed execution',
+      'Code interpreter driver type - LOCAL for development (unsafe), E2B for sandboxed execution, PERMAVENT_INTERNAL for company-operated sandbox',
     type: ConfigVariableType.STRING,
     options: Object.values(CodeInterpreterDriverType),
   })
@@ -963,6 +1038,45 @@ export class ConfigVariables {
     (env) => env.CODE_INTERPRETER_TYPE === CodeInterpreterDriverType.E_2_B,
   )
   E2B_API_KEY?: string;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.CODE_INTERPRETER_CONFIG,
+    description:
+      'Internal Permavent code interpreter runner URL for company-operated sandbox execution',
+    type: ConfigVariableType.STRING,
+  })
+  @IsUrl({ require_tld: false, require_protocol: true })
+  @ValidateIf(
+    (env) =>
+      env.CODE_INTERPRETER_TYPE ===
+      CodeInterpreterDriverType.PERMAVENT_INTERNAL,
+  )
+  PERMAVENT_CODE_INTERPRETER_RUNNER_URL?: string;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.CODE_INTERPRETER_CONFIG,
+    description: 'Authentication token for the internal Permavent code runner',
+    type: ConfigVariableType.STRING,
+    isSensitive: true,
+  })
+  @IsString()
+  @IsNotEmpty()
+  @ValidateIf(
+    (env) =>
+      env.CODE_INTERPRETER_TYPE ===
+      CodeInterpreterDriverType.PERMAVENT_INTERNAL,
+  )
+  PERMAVENT_CODE_INTERPRETER_RUNNER_TOKEN?: string;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.CODE_INTERPRETER_CONFIG,
+    description:
+      'HTTP request timeout in milliseconds for the internal Permavent code runner',
+    type: ConfigVariableType.NUMBER,
+  })
+  @IsOptional()
+  @CastToPositiveNumber()
+  PERMAVENT_CODE_INTERPRETER_RUNNER_REQUEST_TIMEOUT_MS = 130_000;
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.CODE_INTERPRETER_CONFIG,

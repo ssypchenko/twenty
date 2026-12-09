@@ -2,6 +2,7 @@ import {
   PAGE_LAYOUT_TEST_INSTANCE_ID,
   PageLayoutTestWrapper,
 } from '@/page-layout/hooks/__tests__/PageLayoutTestWrapper';
+import { PERMAVENT_COMPANY_OVERVIEW_WIDGETS_FEATURE_FLAG } from '@/page-layout/constants/PermaventCompanyOverviewWidgetsFeatureFlag';
 import { pageLayoutDraftComponentState } from '@/page-layout/states/pageLayoutDraftComponentState';
 import { widgetCreationTargetTabIdComponentState } from '@/page-layout/states/widgetCreationTargetTabIdComponentState';
 import {
@@ -17,9 +18,12 @@ import { type ReactNode } from 'react';
 import { type IconComponent } from 'twenty-ui/icon';
 import type * as TwentyIcons from 'twenty-ui/icon';
 import type * as RecordTableWidgetLayoutPickerOptions from '@/page-layout/widgets/record-table/utils/getRecordTableWidgetLayoutPickerOptions';
-import { ViewType } from '~/generated-metadata/graphql';
+import { ViewType, WidgetType } from '~/generated-metadata/graphql';
 
 const mockNavigatePageLayoutSidePanel = jest.fn();
+const mockUseIsFeatureEnabled = jest.fn(
+  (featureFlag: string) => featureFlag === 'PERMAVENT_FLAG_DEFAULT_OFF',
+);
 
 jest.mock('twenty-ui/icon', () => ({
   ...jest.requireActual<typeof TwentyIcons>('twenty-ui/icon'),
@@ -33,6 +37,11 @@ jest.mock('@apollo/client/react', () => ({
 
 jest.mock('@/object-metadata/hooks/useObjectMetadataItem', () => ({
   useObjectMetadataItem: () => ({ objectMetadataItem: { id: 'company' } }),
+}));
+
+jest.mock('@/workspace/hooks/useIsFeatureEnabled', () => ({
+  useIsFeatureEnabled: (featureFlag: string) =>
+    mockUseIsFeatureEnabled(featureFlag),
 }));
 
 jest.mock(
@@ -123,9 +132,12 @@ jest.mock('@/command-menu/components/CommandMenuItem', () => ({
 }));
 
 describe('SidePanelPageLayoutRecordPageWidgetTypeSelect', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseIsFeatureEnabled.mockReturnValue(false);
+  });
 
-  const renderWidgetTypeSelect = () => {
+  const renderWidgetTypeSelect = (targetObjectNameSingular = 'company') => {
     const store = createStore();
     store.set(
       pageLayoutDraftComponentState.atomFamily({
@@ -147,7 +159,7 @@ describe('SidePanelPageLayoutRecordPageWidgetTypeSelect', () => {
             pageLayoutId: PAGE_LAYOUT_TEST_INSTANCE_ID,
             targetRecordIdentifier: {
               id: 'company-record-id',
-              targetObjectNameSingular: 'company',
+              targetObjectNameSingular,
             },
           }}
         >
@@ -155,6 +167,8 @@ describe('SidePanelPageLayoutRecordPageWidgetTypeSelect', () => {
         </PageLayoutSidePanelTargetContext.Provider>
       </PageLayoutTestWrapper>,
     );
+
+    return { store };
   };
 
   it('groups the widgets of this record apart from its related records', () => {
@@ -163,6 +177,9 @@ describe('SidePanelPageLayoutRecordPageWidgetTypeSelect', () => {
     expect(
       screen.getByRole('heading', { name: 'This record' }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Activities' }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText('Widget type')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Fields group' }),
@@ -193,5 +210,47 @@ describe('SidePanelPageLayoutRecordPageWidgetTypeSelect', () => {
       positionIndex: undefined,
       layoutViewType: ViewType.KANBAN_WIDGET,
     });
+  });
+
+  it('offers and creates activity widgets for Company when the feature is enabled', async () => {
+    mockUseIsFeatureEnabled.mockImplementation(
+      (featureFlag) =>
+        featureFlag === PERMAVENT_COMPANY_OVERVIEW_WIDGETS_FEATURE_FLAG,
+    );
+    const { store } = renderWidgetTypeSelect();
+
+    expect(
+      screen.getByRole('heading', { name: 'Activities' }),
+    ).toBeInTheDocument();
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Tasks' }));
+
+    const draft = store.get(
+      pageLayoutDraftComponentState.atomFamily({
+        instanceId: PAGE_LAYOUT_TEST_INSTANCE_ID,
+      }),
+    );
+
+    expect(draft.tabs[0].widgets[0]).toMatchObject({
+      type: WidgetType.TASKS,
+      configuration: {
+        __typename: 'TasksConfiguration',
+      },
+      position: {
+        layoutMode: 'VERTICAL_LIST',
+        index: 0,
+      },
+    });
+  });
+
+  it('does not offer activity widgets for other objects when the feature is enabled', () => {
+    mockUseIsFeatureEnabled.mockReturnValue(true);
+    renderWidgetTypeSelect('person');
+
+    expect(
+      screen.queryByRole('heading', { name: 'Activities' }),
+    ).not.toBeInTheDocument();
   });
 });

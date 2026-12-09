@@ -81,6 +81,7 @@
     "@types/react-dom": "^19.2.0",
     "@typescript/native-preview": "^7.0.0-dev.20260116.1",
     "@vitest/coverage-v8": "^4.0.18",
+    "rollup": "^4.43.0",
     "rollup-plugin-dts": "^6.4.1",
     "tsc-alias": "^1.8.16",
     "twenty-shared": "workspace:*",

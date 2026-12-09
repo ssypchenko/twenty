@@ -8,6 +8,8 @@ import { type FrontComponentToolCall } from './FrontComponentToolCall';
 export type FrontComponentExecutionContext = {
   frontComponentId: string;
   userId: string | null;
+  /** Workspace member for the current host user, when available */
+  workspaceMemberId?: string | null;
   /**
    * @deprecated Use `selectedRecordIds` instead. Derive single record as `selectedRecordIds.length === 1 ? selectedRecordIds[0] : null`.
    */

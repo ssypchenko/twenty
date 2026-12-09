@@ -2,6 +2,7 @@ import { AppMenuItemIcon } from '@/applications/components/AppMenuItemIcon';
 import { CommandMenuItem } from '@/command-menu/components/CommandMenuItem';
 import { FIND_MANY_FRONT_COMPONENTS } from '@/front-components/graphql/queries/findManyFrontComponents';
 import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
+import { PERMAVENT_COMPANY_OVERVIEW_WIDGETS_FEATURE_FLAG } from '@/page-layout/constants/PermaventCompanyOverviewWidgetsFeatureFlag';
 import { useInsertCreatedWidgetAtContext } from '@/page-layout/hooks/useInsertCreatedWidgetAtContext';
 import { useCreateRecordPageNoteWidget } from '@/page-layout/hooks/useCreateRecordPageNoteWidget';
 import { useCreateRecordPageRelatedRecordsWidget } from '@/page-layout/hooks/useCreateRecordPageRelatedRecordsWidget';
@@ -11,6 +12,8 @@ import { widgetCreationTargetTabIdComponentState } from '@/page-layout/states/wi
 import { widgetInsertionContextComponentState } from '@/page-layout/states/widgetInsertionContextComponentState';
 import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
 import { addWidgetToTab } from '@/page-layout/utils/addWidgetToTab';
+import { canCreatePermaventCompanyOverviewWidgets } from '@/page-layout/utils/canCreatePermaventCompanyOverviewWidgets';
+import { createDefaultActivityWidget } from '@/page-layout/utils/createDefaultActivityWidget';
 import { createDefaultFieldWidget } from '@/page-layout/utils/createDefaultFieldWidget';
 import { createDefaultFieldsWidget } from '@/page-layout/utils/createDefaultFieldsWidget';
 import { isVerticalListPosition } from '@/page-layout/utils/isVerticalListPosition';
@@ -28,6 +31,7 @@ import { SelectableListItem } from '@/ui/layout/selectable-list/components/Selec
 import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
 import { useAtomComponentStateCallbackState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateCallbackState';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { useIsFeatureEnabled } from '@/workspace/hooks/useIsFeatureEnabled';
 import { useQuery } from '@apollo/client/react';
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
@@ -41,6 +45,7 @@ import {
 import {
   IconApps,
   IconListDetails,
+  IconListCheck,
   IconListSearch,
   IconNotes,
 } from 'twenty-ui/icon';
@@ -60,6 +65,14 @@ export const SidePanelPageLayoutRecordPageWidgetTypeSelect = () => {
     pageLayoutId,
     targetRecordIdentifier: { targetObjectNameSingular },
   } = usePageLayoutSidePanelTarget();
+  const isCompanyOverviewWidgetsFeatureEnabled = useIsFeatureEnabled(
+    PERMAVENT_COMPANY_OVERVIEW_WIDGETS_FEATURE_FLAG,
+  );
+  const canCreateCompanyOverviewWidgets =
+    canCreatePermaventCompanyOverviewWidgets({
+      isFeatureEnabled: isCompanyOverviewWidgetsFeatureEnabled,
+      targetObjectNameSingular,
+    });
 
   const { closeSidePanelMenu } = useSidePanelMenu();
   const { createRecordPageNoteWidget } =
@@ -306,6 +319,39 @@ export const SidePanelPageLayoutRecordPageWidgetTypeSelect = () => {
     insertCreatedWidgetAtContext({ newWidgetId: newWidget.id });
   };
 
+  const handleCreateActivityWidget = ({
+    type,
+    title,
+  }: {
+    type: WidgetType.NOTES | WidgetType.TASKS;
+    title: string;
+  }) => {
+    const replacePositionIndex = getExistingWidgetPositionIndex();
+    removeExistingWidgetIfReplacing();
+
+    const updatedPageLayout = store.get(pageLayoutDraftState);
+    const activeTab = updatedPageLayout.tabs.find((tab) => tab.id === tabId);
+    const positionIndex =
+      replacePositionIndex ?? activeTab?.widgets.length ?? 0;
+    const widgetId = uuidv4();
+    const newWidget = createDefaultActivityWidget({
+      id: widgetId,
+      pageLayoutTabId: tabId,
+      title,
+      type,
+      positionIndex,
+    });
+
+    store.set(pageLayoutDraftState, (prev) => ({
+      ...prev,
+      tabs: addWidgetToTab(prev.tabs, tabId, newWidget),
+    }));
+
+    setPageLayoutEditingWidgetId(widgetId);
+    insertCreatedWidgetAtContext({ newWidgetId: widgetId });
+    closeSidePanelMenu();
+  };
+
   const selectableRelatedRecordsLayoutOptions =
     relatedRecordsLayoutOptions.filter(({ isDisabled }) => !isDisabled);
 
@@ -400,6 +446,9 @@ export const SidePanelPageLayoutRecordPageWidgetTypeSelect = () => {
     'fields',
     'field',
     'note',
+    ...(canCreateCompanyOverviewWidgets
+      ? ['permavent-notes', 'permavent-tasks']
+      : []),
     ...selectableRelatedRecordsLayoutOptions.map(({ viewType }) => viewType),
     ...frontComponentsWithSelectItemId.map(({ selectItemId }) => selectItemId),
   ];
@@ -435,6 +484,55 @@ export const SidePanelPageLayoutRecordPageWidgetTypeSelect = () => {
           />
         </SelectableListItem>
       </SidePanelGroup>
+
+      {canCreateCompanyOverviewWidgets && (
+        <SidePanelGroup heading={t`Activities`}>
+          <SelectableListItem
+            itemId="permavent-notes"
+            onEnter={() =>
+              handleCreateActivityWidget({
+                type: WidgetType.NOTES,
+                title: t`Notes`,
+              })
+            }
+          >
+            <CommandMenuItem
+              Icon={IconNotes}
+              label={t`Notes`}
+              description={t`Associated notes`}
+              id="permavent-notes"
+              onClick={() =>
+                handleCreateActivityWidget({
+                  type: WidgetType.NOTES,
+                  title: t`Notes`,
+                })
+              }
+            />
+          </SelectableListItem>
+          <SelectableListItem
+            itemId="permavent-tasks"
+            onEnter={() =>
+              handleCreateActivityWidget({
+                type: WidgetType.TASKS,
+                title: t`Tasks`,
+              })
+            }
+          >
+            <CommandMenuItem
+              Icon={IconListCheck}
+              label={t`Tasks`}
+              description={t`Associated tasks`}
+              id="permavent-tasks"
+              onClick={() =>
+                handleCreateActivityWidget({
+                  type: WidgetType.TASKS,
+                  title: t`Tasks`,
+                })
+              }
+            />
+          </SelectableListItem>
+        </SidePanelGroup>
+      )}
 
       {isNonEmptyArray(relatedRecordsLayoutOptions) && (
         <SidePanelGroup heading={t`Related records`}>
