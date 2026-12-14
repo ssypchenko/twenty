@@ -15,14 +15,21 @@ export const buildFindOneRecordForShowPageOperationSignature: RecordGqlOperation
 }: {
   objectMetadataItem: EnrichedObjectMetadataItem;
   objectMetadataItems: EnrichedObjectMetadataItem[];
-}) => ({
-  objectNameSingular: objectMetadataItem.nameSingular,
-  variables: {},
-  fields: {
-    ...generateDepthRecordGqlFieldsFromObject({
-      objectMetadataItem,
-      objectMetadataItems,
-      depth: 1,
-    }),
-  },
-});
+}) => {
+  const fields = generateDepthRecordGqlFieldsFromObject({
+    objectMetadataItem,
+    objectMetadataItems,
+    depth: 1,
+  });
+
+  if (objectMetadataItem.nameSingular === 'company') {
+    // Load mail links on the timeline so restricted mail cannot block the card.
+    delete fields.messageThreadTargets;
+  }
+
+  return {
+    objectNameSingular: objectMetadataItem.nameSingular,
+    variables: {},
+    fields,
+  };
+};

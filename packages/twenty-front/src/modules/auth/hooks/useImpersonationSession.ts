@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/hooks/useAuth';
 import { useMarkSessionActive } from '@/auth/hooks/useMarkSessionActive';
 import { isCookieAuthActiveState } from '@/auth/states/isCookieAuthActiveState';
 import { clearSessionLocalStorageKeys } from '@/auth/utils/clearSessionLocalStorageKeys';
+import { clearMetadataStoreStorage } from '@/metadata-store/storage/metadataStoreStorage';
 import { StopImpersonationDocument } from '~/generated-metadata/graphql';
 
 const IMPERSONATION_SESSION_KEY = 'impersonation_original_session';
@@ -15,7 +16,8 @@ type StoredImpersonationSession = {
 };
 
 // A full reload avoids enumerating every user-scoped atom, localStorage key and Apollo cache entry.
-const reloadWithSession = (returnPath: string) => {
+const reloadWithSession = async (returnPath: string) => {
+  await clearMetadataStoreStorage();
   window.location.assign(returnPath);
 };
 
@@ -46,7 +48,7 @@ export const useImpersonationSession = () => {
       }
 
       clearSessionLocalStorageKeys();
-      reloadWithSession(targetPath);
+      await reloadWithSession(targetPath);
     },
     [store, getAuthTokensFromLoginToken],
   );
@@ -68,7 +70,7 @@ export const useImpersonationSession = () => {
       if (data?.stopImpersonation.canRestoreImpersonatorSession === true) {
         markSessionActive();
         clearSessionLocalStorageKeys();
-        reloadWithSession(returnPath);
+        await reloadWithSession(returnPath);
 
         return;
       }
