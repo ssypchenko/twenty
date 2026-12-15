@@ -23,7 +23,7 @@ export const PasswordUpdateNotifyEmail = ({
   const formattedDate = i18n.date(new Date());
 
   return (
-    <BaseEmail locale={locale}>
+    <BaseEmail locale={locale} logoBaseUrl={link}>
       <Title value={i18n._('Password updated')} />
       <MainText>
         {userName?.length > 1 ? (

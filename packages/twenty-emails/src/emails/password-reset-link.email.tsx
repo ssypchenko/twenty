@@ -27,7 +27,7 @@ export const PasswordResetLinkEmail = ({
   const ctaLabel = hasPassword ? i18n._('Reset') : i18n._('Set');
 
   return (
-    <BaseEmail locale={locale}>
+    <BaseEmail locale={locale} logoBaseUrl={link}>
       <Title value={headline} />
       <MainText>
         <Trans

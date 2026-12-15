@@ -28,7 +28,7 @@ export const WarnSuspendedWorkspaceEmail = ({
   const remainingDays = daysLeft > 0 ? daysLeft : 0;
 
   return (
-    <BaseEmail width={333} locale={locale}>
+    <BaseEmail width={333} locale={locale} logoBaseUrl={link}>
       <Title value={i18n._('Your workspace is paused')} />
       <MainText>
         {userName?.length > 1 ? (

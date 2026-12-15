@@ -107,12 +107,13 @@ if ! docker run --rm --platform linux/amd64 --entrypoint /bin/sh "$image_tag" -c
   test -x /app/entrypoint.sh &&
   test -s /app/packages/twenty-server/dist/main.js &&
   test -s /app/packages/twenty-server/dist/front/index.html &&
+  test -s /app/packages/twenty-server/dist/front/images/branding/permavent-logo.png &&
   test -d /app/packages/twenty-emails/dist
 '; then
   permavent_error "Required production build outputs are missing from the image."
   failures=$((failures + 1))
 else
-  printf 'Image contents: backend, frontend and email outputs are present\n'
+  printf 'Image contents: backend, frontend, branded logo and email outputs are present\n'
 fi
 
 email_render_check='const React = require("react");
@@ -122,22 +123,33 @@ const {
   renderEmail,
 } = require("twenty-emails");
 
+const crmOrigin = "https://crm.example.test";
 const passwordProps = {
   duration: "24 hours",
-  link: "https://crm.example.test/auth",
+  link: crmOrigin + "/auth?token=example",
   locale: "en",
 };
 const inviteProps = {
-  link: "https://crm.example.test/invite",
+  link: crmOrigin + "/invite",
   workspace: { name: "Example workspace", logo: undefined },
   sender: {
     email: "sender@example.test",
     firstName: "Example",
     lastName: "Sender",
   },
-  serverUrl: "https://crm.example.test",
+  serverUrl: crmOrigin,
   locale: "en",
 };
+
+const linkHref = (url) => "href=\"" + url + "\"";
+const expectedBranding = [
+  "src=\"" + crmOrigin + "/images/branding/permavent-logo.png\"",
+  "alt=\"Permavent logo\"",
+  "This is an automated email from Permavent.",
+  "Permavent Ltd",
+  "11 Cumberland Drive",
+  "href=\"https://permavent.co.uk\"",
+];
 
 (async () => {
   const checks = [
@@ -146,7 +158,7 @@ const inviteProps = {
         ...passwordProps,
         hasPassword: true,
       }),
-      expectedValues: [passwordProps.duration, passwordProps.link],
+      expectedValues: [passwordProps.duration, linkHref(passwordProps.link), ">Reset<"],
       forbiddenValues: ["{duration}"],
     },
     {
@@ -154,15 +166,16 @@ const inviteProps = {
         ...passwordProps,
         hasPassword: false,
       }),
-      expectedValues: [passwordProps.duration, passwordProps.link],
+      expectedValues: [passwordProps.duration, linkHref(passwordProps.link), ">Set<"],
       forbiddenValues: ["{duration}"],
     },
     {
       message: React.createElement(SendInviteLinkEmail, inviteProps),
       expectedValues: [
-        inviteProps.link,
+        linkHref(inviteProps.link),
         inviteProps.workspace.name,
         inviteProps.sender.email,
+        ">Accept invite<",
       ],
       forbiddenValues: ["{workspaceName}", "{senderEmail}", "{senderName}"],
     },
@@ -174,20 +187,25 @@ const inviteProps = {
       throw new Error("Email rendering returned empty output.");
     }
 
-    for (const expectedValue of expectedValues) {
+    for (const expectedValue of [...expectedValues, ...expectedBranding]) {
       if (!html.includes(expectedValue)) {
         throw new Error(`Email rendering omitted expected value: ${expectedValue}`);
       }
     }
 
-    for (const forbiddenValue of forbiddenValues) {
+    for (const forbiddenValue of [
+      ...forbiddenValues,
+      "Twenty.com, Public Benefit Corporation",
+      "Square150x150Logo.scale-100.png",
+      "permavent-logo.png?token=",
+    ]) {
       if (html.includes(forbiddenValue)) {
-        throw new Error(`Email rendering retained placeholder: ${forbiddenValue}`);
+        throw new Error(`Email rendering included unexpected value: ${forbiddenValue}`);
       }
     }
   }
 
-  console.log("Email rendering: password reset, password set and invitation passed");
+  console.log("Email rendering and Permavent branding: password reset, password set and invitation passed");
 })().catch((error) => {
   console.error(error.message);
   process.exitCode = 1;

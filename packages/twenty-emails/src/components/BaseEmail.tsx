@@ -11,10 +11,16 @@ import { type APP_LOCALES } from 'twenty-shared/translations';
 type BaseEmailProps = {
   children: JSX.Element | JSX.Element[] | string;
   width?: number;
+  logoBaseUrl?: string;
   locale: keyof typeof APP_LOCALES;
 };
 
-export const BaseEmail = ({ children, width, locale }: BaseEmailProps) => {
+export const BaseEmail = ({
+  children,
+  width,
+  locale,
+  logoBaseUrl,
+}: BaseEmailProps) => {
   const i18nInstance = createI18nInstance(locale);
 
   return (
@@ -22,7 +28,9 @@ export const BaseEmail = ({ children, width, locale }: BaseEmailProps) => {
       <Html lang={locale}>
         <BaseHead i18n={i18nInstance} />
         <Container width={width || 290}>
-          <Logo i18n={i18nInstance} />
+          {logoBaseUrl ? (
+            <Logo i18n={i18nInstance} baseUrl={logoBaseUrl} />
+          ) : null}
           {children}
           <Footer i18n={i18nInstance} />
         </Container>

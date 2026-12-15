@@ -26,7 +26,7 @@ export const SendEmailVerificationLinkEmail = ({
     : i18n._('Verify Email');
 
   return (
-    <BaseEmail width={333} locale={locale}>
+    <BaseEmail width={333} locale={locale} logoBaseUrl={link}>
       <Title value={title} />
       <MainText>
         {isEmailUpdate ? (
