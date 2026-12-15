@@ -20,6 +20,7 @@ readonly live_health_timeout_seconds=600
 usage() {
   cat <<'EOF'
 Usage: sudo twenty-deploy-live-image <tag> <expected-oci-digest>
+       twenty-deploy-live-image --check-service-log <path>
 
 The command backs up Live, verifies the immutable image, updates TAG, and
 recreates only the Live server and worker. A failed deployment restores the
@@ -31,6 +32,45 @@ fail() {
   printf 'ERROR: %s\n' "$1" >&2
   return 1
 }
+
+check_service_log() {
+  local log_file="$1"
+  local diagnostic_lines
+
+  diagnostic_lines="$(awk '
+    {
+      gsub(/\033\[[0-9;]*[mK]/, "")
+      sub(/\r$/, "")
+    }
+    /(^|[[:space:]])(ERROR|FATAL)([[:space:]]|$)|UnhandledPromiseRejection|QueryFailedError/ {
+      if ($0 ~ /ERROR \[UsageLimitStockService\] Usage stock enforcement degraded for workspace [^[:space:]:]+: column UsageLimitEntity\.unit does not exist$/ &&
+          $0 !~ /FATAL|UnhandledPromiseRejection|QueryFailedError/) {
+        next
+      }
+      if (++matches <= 10) {
+        printf "%s%d", (matches == 1 ? "" : ", "), NR
+      }
+    }
+  ' < "$log_file")" || {
+    fail "Could not scan the service log at ${log_file}."
+    return 1
+  }
+
+  if [[ -n "$diagnostic_lines" ]]; then
+    fail "Error diagnostics in ${log_file} (first matching lines: ${diagnostic_lines})."
+    return 1
+  fi
+  printf 'Service log check passed: %s\n' "$log_file"
+}
+
+if [[ "${1:-}" == '--check-service-log' ]]; then
+  [[ "$#" -eq 2 ]] || {
+    usage >&2
+    exit 2
+  }
+  check_service_log "$2"
+  exit 0
+fi
 
 [[ "${EUID}" -eq 0 ]] || fail 'Run this command through sudo.'
 if [[ "${1:-}" == '--help' || "${1:-}" == '-h' ]]; then
@@ -49,7 +89,7 @@ readonly expected_digest="$2"
 [[ "$expected_digest" =~ ^sha256:[0-9a-f]{64}$ ]] ||
   fail 'The expected OCI digest must use sha256 and 64 lowercase hexadecimal characters.'
 
-for command_name in curl docker flock grep sed sha256sum tar; do
+for command_name in awk curl docker flock grep sed sha256sum tar; do
   command -v "$command_name" >/dev/null 2>&1 ||
     fail "Required command is unavailable: ${command_name}"
 done
@@ -264,11 +304,7 @@ curl --fail --silent --show-error \
   "https://${live_hostname}/" >/dev/null
 
 docker compose logs --no-color --since "$deployment_started_at" server worker > "$service_log"
-if sed -E 's/\x1B\[[0-9;]*[mK]//g' "$service_log" |
-  grep -Ein '(^|[[:space:]])(ERROR|FATAL)([[:space:]]|$)|UnhandledPromiseRejection|QueryFailedError' |
-  awk '!($0 ~ /ERROR \[UsageLimitStockService\] Usage stock enforcement degraded for workspace [^[:space:]:]+: column UsageLimitEntity\.unit does not exist$/ && $0 !~ /FATAL|UnhandledPromiseRejection|QueryFailedError/)'; then
-  fail "Error diagnostics were found in ${service_log}."
-fi
+check_service_log "$service_log"
 if grep -Eq 'UsageLimitStockService.*Usage stock enforcement degraded for workspace [^[:space:]:]+: column UsageLimitEntity\.unit does not exist' "$service_log"; then
   printf 'Known migration-time UsageLimitStockService warning was recorded; continuing after health and service checks.\n'
 fi
