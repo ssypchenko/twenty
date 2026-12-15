@@ -1,0 +1,360 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+readonly compose_directory='/opt/twenty'
+readonly db_container='twenty-db-1'
+readonly server_container='twenty-server-1'
+readonly worker_container='twenty-worker-1'
+readonly storage_volume='twenty_server-local-data'
+readonly health_url='http://127.0.0.1:3001/healthz'
+readonly lock_file='/run/lock/twenty-live-maintenance.lock'
+readonly backup_root='/opt/twenty/backups/live-backups'
+readonly config_file='/etc/twenty-backup-live.conf'
+
+mode='backup'
+backup_label='manual'
+verify_directory=''
+
+usage() {
+  cat <<'EOF'
+Usage:
+  sudo twenty-backup-live [--label <label>]
+  sudo twenty-backup-live --check
+  sudo twenty-backup-live --verify <backup-directory>
+
+Create a validated backup of the Twenty Live PostgreSQL database, local file
+storage, environment file and Compose file. Live writers are stopped briefly
+to keep the database and local storage snapshot consistent.
+
+Configuration is read from /etc/twenty-backup-live.conf when present.
+EOF
+}
+
+fail() {
+  printf 'ERROR: %s\n' "$1" >&2
+  return 1
+}
+
+while [[ "$#" -gt 0 ]]; do
+  case "$1" in
+    --label)
+      [[ "$#" -ge 2 ]] || fail 'The --label option requires a value.'
+      backup_label="$2"
+      shift 2
+      ;;
+    --check)
+      [[ "$mode" == 'backup' && -z "$verify_directory" ]] || fail 'Select only one operating mode.'
+      mode='check'
+      shift
+      ;;
+    --verify)
+      [[ "$#" -ge 2 ]] || fail 'The --verify option requires a backup directory.'
+      [[ "$mode" == 'backup' && -z "$verify_directory" ]] || fail 'Select only one operating mode.'
+      mode='verify'
+      verify_directory="$2"
+      shift 2
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      fail "Unknown option: $1"
+      ;;
+  esac
+done
+
+[[ "$backup_label" =~ ^[a-z0-9][a-z0-9-]{0,47}$ ]] ||
+  fail 'The backup label must contain 1-48 lowercase letters, digits or hyphens.'
+[[ "${EUID}" -eq 0 ]] || fail 'Run this command through sudo.'
+
+if [[ -f "$config_file" ]]; then
+  config_owner="$(stat -c '%u' "$config_file")"
+  config_mode="$(stat -c '%a' "$config_file")"
+  [[ "$config_owner" == '0' ]] || fail "${config_file} must be owned by root."
+  (( (8#${config_mode} & 0022) == 0 )) ||
+    fail "${config_file} must not be writable by group or others."
+  set -a
+  # shellcheck disable=SC1090
+  source "$config_file"
+  set +a
+fi
+
+readonly local_retention_days="${TWENTY_BACKUP_LOCAL_RETENTION_DAYS:-30}"
+readonly local_minimum_copies="${TWENTY_BACKUP_LOCAL_MINIMUM_COPIES:-7}"
+readonly minimum_free_mib="${TWENTY_BACKUP_MINIMUM_FREE_MIB:-5120}"
+readonly offsite_enabled="${TWENTY_BACKUP_OFFSITE_ENABLED:-false}"
+readonly restic_keep_daily="${TWENTY_BACKUP_RESTIC_KEEP_DAILY:-14}"
+readonly restic_keep_weekly="${TWENTY_BACKUP_RESTIC_KEEP_WEEKLY:-8}"
+readonly restic_keep_monthly="${TWENTY_BACKUP_RESTIC_KEEP_MONTHLY:-12}"
+
+for numeric_value in \
+  "$local_retention_days" \
+  "$local_minimum_copies" \
+  "$minimum_free_mib" \
+  "$restic_keep_daily" \
+  "$restic_keep_weekly" \
+  "$restic_keep_monthly"; do
+  [[ "$numeric_value" =~ ^[0-9]+$ ]] || fail 'Backup retention and free-space values must be non-negative integers.'
+done
+[[ "$local_minimum_copies" -ge 1 ]] || fail 'At least one local backup copy must be retained.'
+[[ "$offsite_enabled" == 'true' || "$offsite_enabled" == 'false' ]] ||
+  fail 'TWENTY_BACKUP_OFFSITE_ENABLED must be true or false.'
+
+for command_name in awk chmod cp curl date df docker find flock hostname install mv readlink rm seq sha256sum sleep sort stat tar tee; do
+  command -v "$command_name" >/dev/null 2>&1 ||
+    fail "Required command is unavailable: ${command_name}"
+done
+
+if [[ "$offsite_enabled" == 'true' ]]; then
+  command -v restic >/dev/null 2>&1 || fail 'Restic is required when off-site backup is enabled.'
+  [[ -n "${RESTIC_REPOSITORY:-}" ]] || fail 'RESTIC_REPOSITORY is required when off-site backup is enabled.'
+  [[ -n "${RESTIC_PASSWORD_FILE:-}" ]] || fail 'RESTIC_PASSWORD_FILE is required when off-site backup is enabled.'
+  [[ -f "$RESTIC_PASSWORD_FILE" ]] || fail 'RESTIC_PASSWORD_FILE does not exist.'
+  password_owner="$(stat -c '%u' "$RESTIC_PASSWORD_FILE")"
+  password_mode="$(stat -c '%a' "$RESTIC_PASSWORD_FILE")"
+  [[ "$password_owner" == '0' ]] || fail 'RESTIC_PASSWORD_FILE must be owned by root.'
+  (( (8#${password_mode} & 0077) == 0 )) || fail 'RESTIC_PASSWORD_FILE must use mode 600 or stricter.'
+  export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE
+fi
+
+wait_for_health() {
+  local deadline=$((SECONDS + 600))
+  printf "Waiting up to 600 seconds for Live to become healthy.\n"
+  while (( SECONDS < deadline )); do
+    if curl --fail --silent --max-time 2 "$health_url" >/dev/null 2>&1 &&
+      [[ "$(docker inspect "$server_container" --format '{{.State.Health.Status}}')" == "healthy" ]]; then
+      return 0
+    fi
+    sleep 2
+  done
+  fail "Timed out waiting for the Live server after 600 seconds."
+}
+
+restart_live() {
+  docker compose up -d --no-deps --no-recreate server || return 1
+  wait_for_health || return 1
+  docker compose up -d --no-deps --no-recreate worker || return 1
+  if [[ "$(docker inspect "$worker_container" --format '{{.State.Status}}')" != "running" ]]; then
+    fail "The Live worker is not running after backup."
+    return 1
+  fi
+}
+
+check_live_state() {
+  cd "$compose_directory"
+  [[ -f .env && -f docker-compose.yml ]] || fail 'The Live Compose layout is incomplete.'
+  docker compose config --quiet
+
+  [[ "$(docker inspect "$db_container" --format '{{.State.Running}}')" == 'true' ]] ||
+    fail 'The Live PostgreSQL container is not running.'
+  [[ "$(docker inspect "$server_container" --format '{{.State.Health.Status}}')" == 'healthy' ]] ||
+    fail 'The Live server is not healthy.'
+  [[ "$(docker inspect "$worker_container" --format '{{.State.Status}}')" == 'running' ]] ||
+    fail 'The Live worker is not running.'
+  docker exec "$db_container" sh -lc \
+    'pg_isready -h localhost -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null
+
+  available_kib="$(df -Pk "$compose_directory" | awk 'NR == 2 { print $4 }')"
+  [[ "$available_kib" =~ ^[0-9]+$ ]] || fail 'Unable to determine available backup space.'
+  (( available_kib >= minimum_free_mib * 1024 )) ||
+    fail "Live backup requires at least ${minimum_free_mib} MiB of free local space."
+}
+
+validate_backup_directory() {
+  local requested_directory="$1"
+  local resolved_directory
+
+  resolved_directory="$(readlink -f "$requested_directory")"
+  [[ "$resolved_directory" == "$backup_root"/live-backup-* ]] ||
+    fail "The backup directory must be below ${backup_root}."
+  [[ -f "$resolved_directory/.twenty-live-backup" ]] ||
+    fail 'The directory is not managed by twenty-backup-live.'
+  [[ -s "$resolved_directory/database.dump" ]] || fail 'The database dump is missing or empty.'
+  [[ -s "$resolved_directory/storage.tar.gz" ]] || fail 'The storage archive is missing or empty.'
+  [[ -s "$resolved_directory/live.env" ]] || fail 'The environment backup is missing or empty.'
+  [[ -s "$resolved_directory/docker-compose.yml" ]] || fail 'The Compose backup is missing or empty.'
+  [[ -s "$resolved_directory/manifest.sha256" ]] || fail 'The checksum manifest is missing or empty.'
+
+  (
+    cd "$resolved_directory"
+    sha256sum --check manifest.sha256
+  )
+  docker run --rm -i postgres:16 pg_restore -l < "$resolved_directory/database.dump" >/dev/null
+  tar -tzf "$resolved_directory/storage.tar.gz" >/dev/null
+  printf 'Backup verification completed successfully: %s\n' "$resolved_directory"
+}
+
+prune_local_backups() {
+  local now backup_count entry backup_directory backup_mtime age_days
+  local -a backup_entries
+
+  now="$(date +%s)"
+  mapfile -t backup_entries < <(
+    find "$backup_root" -mindepth 1 -maxdepth 1 -type d -name 'live-backup-*' \
+      -printf '%T@|%p\n' | sort -rn
+  )
+
+  backup_count=0
+  for entry in "${backup_entries[@]}"; do
+    backup_count=$((backup_count + 1))
+    (( backup_count > local_minimum_copies )) || continue
+
+    backup_directory="${entry#*|}"
+    [[ "$backup_directory" == "$backup_root"/live-backup-* ]] || continue
+    [[ -f "$backup_directory/.twenty-live-backup" ]] || continue
+    backup_mtime="$(stat -c '%Y' "$backup_directory")"
+    age_days=$(( (now - backup_mtime) / 86400 ))
+    (( age_days > local_retention_days )) || continue
+
+    printf 'Removing expired managed backup: %s\n' "$backup_directory"
+    rm -rf --one-file-system -- "$backup_directory"
+  done
+}
+
+if [[ "$mode" == 'check' ]]; then
+  check_live_state
+  if [[ "$offsite_enabled" == 'true' ]]; then
+    restic snapshots --latest 1 >/dev/null
+  fi
+  printf 'Twenty Live backup preflight completed successfully.\n'
+  printf 'Local backup root: %s\n' "$backup_root"
+  printf 'Off-site backup enabled: %s\n' "$offsite_enabled"
+  exit 0
+fi
+
+if [[ "$mode" == 'verify' ]]; then
+  validate_backup_directory "$verify_directory"
+  exit 0
+fi
+
+exec 9>"$lock_file"
+flock -n 9 || fail 'Another Live maintenance operation is already running.'
+check_live_state
+
+umask 077
+install -d -m 700 "$backup_root"
+readonly timestamp="$(date -u '+%Y%m%dT%H%M%SZ')"
+readonly run_directory="${backup_root}/live-backup-${timestamp}-${backup_label}"
+readonly database_backup="${run_directory}/database.dump"
+readonly storage_backup="${run_directory}/storage.tar.gz"
+readonly env_backup="${run_directory}/live.env"
+readonly compose_backup="${run_directory}/docker-compose.yml"
+readonly metadata_file="${run_directory}/metadata.txt"
+readonly manifest_file="${run_directory}/manifest.sha256"
+readonly operation_log="${run_directory}/backup.log"
+readonly local_status_file="${run_directory}/local-backup.status"
+readonly offsite_status_file="${run_directory}/offsite-backup.status"
+readonly status_file="${run_directory}/backup.status"
+
+install -d -m 700 "$run_directory"
+: > "$run_directory/.twenty-live-backup"
+exec > >(tee -a "$operation_log") 2>&1
+
+writers_stopped=false
+
+finish() {
+  local exit_code=$?
+  trap - EXIT
+  set +e
+
+  rm -f "${database_backup}.partial" "${storage_backup}.partial"
+  if [[ "$writers_stopped" == 'true' ]]; then
+    printf 'Restarting Live after an interrupted backup.\n' >&2
+    cd "$compose_directory"
+    restart_live || exit_code=1
+  fi
+
+  printf '%s\n' "$exit_code" > "$status_file"
+  printf 'Backup exit status: %s\n' "$exit_code"
+  printf 'Backup directory: %s\n' "$run_directory"
+  printf 'Backup log: %s\n' "$operation_log"
+  exit "$exit_code"
+}
+trap finish EXIT
+
+printf 'Starting Twenty Live backup at %s.\n' "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+printf 'Backup label: %s\n' "$backup_label"
+
+cd "$compose_directory"
+printf 'Stopping Live writers.\n'
+docker compose stop server worker
+writers_stopped=true
+
+printf 'Creating the PostgreSQL custom-format dump.\n'
+docker exec "$db_container" sh -lc \
+  'pg_dump -h localhost -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
+  > "${database_backup}.partial"
+mv "${database_backup}.partial" "$database_backup"
+chmod 600 "$database_backup"
+docker exec -i "$db_container" pg_restore -l < "$database_backup" >/dev/null
+
+printf 'Creating the local-storage archive.\n'
+docker run --rm \
+  -v "${storage_volume}:/from:ro" \
+  -v "${run_directory}:/backup" \
+  postgres:16 sh -lc 'tar -C /from -czf /backup/storage.tar.gz.partial .'
+mv "${storage_backup}.partial" "$storage_backup"
+chmod 600 "$storage_backup"
+tar -tzf "$storage_backup" >/dev/null
+
+printf 'Saving the protected runtime configuration.\n'
+cp --preserve=mode,ownership,timestamps .env "$env_backup"
+cp --preserve=mode,ownership,timestamps docker-compose.yml "$compose_backup"
+chmod 600 "$env_backup" "$compose_backup"
+
+server_image="$(docker inspect "$server_container" --format '{{.Config.Image}}')"
+database_image="$(docker inspect "$db_container" --format '{{.Config.Image}}')"
+{
+  printf 'Created UTC: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  printf 'Host: %s\n' "$(hostname -f 2>/dev/null || hostname)"
+  printf 'Label: %s\n' "$backup_label"
+  printf 'Server image: %s\n' "$server_image"
+  printf 'Database image: %s\n' "$database_image"
+} > "$metadata_file"
+chmod 600 "$metadata_file"
+
+(
+  cd "$run_directory"
+  sha256sum database.dump storage.tar.gz live.env docker-compose.yml metadata.txt > manifest.sha256
+  sha256sum --check manifest.sha256
+)
+printf '0\n' > "$local_status_file"
+
+printf 'Restarting Live.\n'
+restart_live
+[[ "$(docker inspect "$server_container" --format '{{.State.Health.Status}}')" == 'healthy' ]]
+[[ "$(docker inspect "$worker_container" --format '{{.State.Status}}')" == 'running' ]]
+writers_stopped=false
+
+if [[ "$offsite_enabled" == 'true' ]]; then
+  printf 'Copying the validated backup to the encrypted Restic repository.\n'
+  restic backup \
+    "$database_backup" \
+    "$storage_backup" \
+    "$env_backup" \
+    "$compose_backup" \
+    "$metadata_file" \
+    "$manifest_file" \
+    --host "$(hostname -f 2>/dev/null || hostname)" \
+    --tag 'twenty-live' \
+    --tag "$backup_label"
+  restic forget \
+    --host "$(hostname -f 2>/dev/null || hostname)" \
+    --tag 'twenty-live' \
+    --keep-daily "$restic_keep_daily" \
+    --keep-weekly "$restic_keep_weekly" \
+    --keep-monthly "$restic_keep_monthly" \
+    --prune
+  printf '0\n' > "$offsite_status_file"
+else
+  printf 'disabled\n' > "$offsite_status_file"
+fi
+
+prune_local_backups
+
+printf 'Twenty Live backup completed successfully.\n'
+printf 'Database dump: %s\n' "$database_backup"
+printf 'Storage archive: %s\n' "$storage_backup"
+printf 'Off-site backup enabled: %s\n' "$offsite_enabled"
