@@ -203,6 +203,7 @@ export class CleanerWorkspaceService {
     daysSinceInactive: number,
   ) {
     const emailData = {
+      serverUrl: this.twentyConfigService.get('SERVER_URL'),
       daysSinceInactive: daysSinceInactive,
       userName: `${workspaceMember.name.firstName} ${workspaceMember.name.lastName}`,
       workspaceDisplayName,

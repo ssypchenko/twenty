@@ -62,6 +62,7 @@ const TEMPLATES = [
   {
     name: 'CleanSuspendedWorkspaceEmail',
     element: CleanSuspendedWorkspaceEmail({
+      serverUrl: 'https://crm.example.com',
       daysSinceInactive: 30,
       userName: 'Tim',
       workspaceDisplayName: 'Acme Inc',
@@ -162,13 +163,24 @@ describe('email templates rendering', () => {
 
   it.each(TEMPLATES)(
     'should render $name to a complete HTML body',
-    async ({ element, expectedContent }) => {
+    async ({ name, element, expectedContent }) => {
       const html = await renderEmail(element);
 
       expect(html).not.toContain('<!--$!-->');
       expect(html).not.toContain('<template></template>');
       expect(html).toContain('</html>');
       expect(html).toContain(expectedContent);
+
+      if (
+        !name.startsWith('Billing') &&
+        name !== 'ServerAdminAccessChangedEmail'
+      ) {
+        expect(html).toContain('/images/branding/permavent-logo.png');
+        expect(html).toContain('Permavent Ltd');
+        expect(html).not.toContain('Join your team on Twenty');
+        expect(html).not.toContain('What is Twenty?');
+        expect(html).not.toContain('Connect to Twenty');
+      }
     },
   );
 

@@ -34,7 +34,7 @@ export const PasswordUpdateNotifyEmail = ({
         <br />
         <br />
         <Trans
-          id="This is a confirmation that password for your account ({email}) was successfully changed on {formattedDate}."
+          id="The password for your account ({email}) was changed on {formattedDate}."
           values={{ email, formattedDate }}
         />
         <br />
@@ -43,7 +43,7 @@ export const PasswordUpdateNotifyEmail = ({
         <br />
       </MainText>
       <br />
-      <CallToAction value={i18n._('Connect to Twenty')} href={link} />
+      <CallToAction value={i18n._('Open account')} href={link} />
       <br />
       <br />
     </BaseEmail>
@@ -53,7 +53,7 @@ export const PasswordUpdateNotifyEmail = ({
 PasswordUpdateNotifyEmail.PreviewProps = {
   userName: 'John Doe',
   email: 'john.doe@example.com',
-  link: 'https://app.twenty.com',
+  link: 'https://crm.example.com',
   locale: 'en',
 } as PasswordUpdateNotifyEmailProps;
 
