@@ -4,6 +4,14 @@ Twenty is an open-source CRM — an Nx / Yarn 4 monorepo. Main packages: `twenty
 
 Match the surrounding code — the adjacent files in the directory you are editing beat any written rule, including for file naming, which varies by area. For product UI usage, `DESIGN.md` takes precedence over older screens; code remains the source of truth for values and component APIs.
 
+## Permavent working directory
+
+Use `~/Documents/Codex/TwentyCRM/twenty` for development, including feature branches. Read the workspace `../AGENTS.md` when available. Check the repository root, branch, upstream, pending changes and worktrees before editing. Preserve other tasks and resolve conflicts with the owner.
+
+Before creating or reusing any additional checkout, temporary source copy or worktree for development, explain why this directory cannot be used, give the alternative, path, branch, base commit, duration, integration and clean-up plan, and wait for explicit owner approval. This also applies to automated workflows and upgrades. Branch approval alone is insufficient.
+
+At handoff report local and remote revisions, integration, remaining edits and deployment separately. After authorised integration return the primary directory to the verified target when safe. Preserve unique work and rollback references. Obtain approval for destructive clean-up.
+
 ## House rules
 
 Where this repo differs from your defaults:
