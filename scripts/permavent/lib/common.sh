@@ -77,7 +77,11 @@ permavent_current_branch() {
 permavent_version_from_branch() {
   local branch_name="$1"
 
-  if [[ "$branch_name" =~ (v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  if [[ "$branch_name" == main ]]; then
+    # Use the committed CLI release so local edits cannot change the comparison base.
+    git -C "$PERMAVENT_REPOSITORY_ROOT" show HEAD:packages/twenty-cli/package.json |
+      sed -nE 's/^  "version": "([0-9]+[.][0-9]+[.][0-9]+)",?$/v\1/p'
+  elif [[ "$branch_name" =~ (v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
     printf '%s\n' "${BASH_REMATCH[1]}"
   fi
 }

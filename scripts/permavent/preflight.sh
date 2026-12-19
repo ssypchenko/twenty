@@ -79,7 +79,12 @@ if [[ -n "$upstream_version" ]]; then
     printf 'Base ref: %s\n' "$base_ref"
   fi
 
-  if [[ -n "$branch_name" && "$branch_name" != *"-${upstream_version}" && "$branch_name" != "${base_branch}" ]]; then
+  if [[ "$branch_name" == main ]]; then
+    if [[ "$upstream_version" != "$(permavent_version_from_branch main)" ]]; then
+      permavent_error "Requested upstream version does not match the committed CLI release."
+      failures=$((failures + 1))
+    fi
+  elif [[ -n "$branch_name" && "$branch_name" != *"-${upstream_version}" && "$branch_name" != "$base_ref" ]]; then
     permavent_error "Branch '${branch_name}' does not end with '-${upstream_version}'."
     failures=$((failures + 1))
   fi
