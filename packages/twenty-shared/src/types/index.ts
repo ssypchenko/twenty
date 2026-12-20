@@ -186,6 +186,7 @@ export type { IsGreaterOrEqual } from './IsGreaterOrEqual';
 export type { IsNever } from './IsNever';
 export type { IsSerializedRelation } from './IsSerializedRelation';
 export type { LogicFunctionEvent } from './LogicFunctionEvent';
+export type { PermaventCategoryPerformanceContext } from './PermaventCategoryPerformanceContext';
 export type { LogicFunctionHttpResponse } from './LogicFunctionResponse';
 export {
   LOGIC_FUNCTION_HTTP_RESPONSE_MARKER,

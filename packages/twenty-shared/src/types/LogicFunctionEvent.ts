@@ -1,4 +1,5 @@
 import { type PermaventLogicFunctionActorContext } from './PermaventLogicFunctionActorContext';
+import { type PermaventCategoryPerformanceContext } from './PermaventCategoryPerformanceContext';
 import { type PermaventSalesScope } from './PermaventSalesScope';
 
 export type LogicFunctionEvent<TBody = object> = {
@@ -22,4 +23,6 @@ export type LogicFunctionEvent<TBody = object> = {
   permaventSalesScope?: PermaventSalesScope | null;
   // Server-resolved actor context for authenticated Permavent routes.
   permaventActorContext?: PermaventLogicFunctionActorContext | null;
+  // Server-resolved, report-only category preferences for Sales Statistics.
+  permaventCategoryPerformanceContext?: PermaventCategoryPerformanceContext;
 };

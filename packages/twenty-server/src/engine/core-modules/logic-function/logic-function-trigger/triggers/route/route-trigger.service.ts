@@ -8,6 +8,7 @@ import { assertIsDefinedOrThrow, isDefined } from 'twenty-shared/utils';
 import { IsNull, Not } from 'typeorm';
 import {
   HTTPMethod,
+  type PermaventCategoryPerformanceContext,
   type PermaventLogicFunctionActorContext,
   type PermaventSalesScope,
 } from 'twenty-shared/types';
@@ -19,6 +20,7 @@ import { isUsageRefusedError } from 'src/engine/core-modules/billing/utils/is-us
 import { AccessTokenService } from 'src/engine/core-modules/auth/token/services/access-token.service';
 import { buildUserAuthContext } from 'src/engine/core-modules/auth/utils/build-user-auth-context.util';
 import { PermaventSalesScopeService } from 'src/engine/core-modules/permavent-sales-scope/permavent-sales-scope.service';
+import { isPermaventCategoryPerformanceRoute } from 'src/engine/core-modules/logic-function/logic-function-trigger/triggers/route/utils/is-permavent-category-performance-route.util';
 import { type RawAuthContext } from 'src/engine/core-modules/auth/types/raw-auth-context.type';
 import { WorkspaceDomainsService } from 'src/engine/core-modules/domain/workspace-domains/services/workspace-domains.service';
 import {
@@ -305,6 +307,9 @@ export class RouteTriggerService {
     let userId: string | null = null;
     let permaventSalesScope: PermaventSalesScope | null = null;
     let permaventActorContext: PermaventLogicFunctionActorContext | null = null;
+    let permaventCategoryPerformanceContext:
+      | PermaventCategoryPerformanceContext
+      | undefined;
 
     if (httpRouteSettings?.isAuthRequired) {
       const routeAuthenticationContext =
@@ -365,6 +370,21 @@ export class RouteTriggerService {
             userAuthContext,
           ),
         ]);
+
+        if (
+          isPermaventCategoryPerformanceRoute(logicFunction) &&
+          permaventSalesScope?.mode === 'ASSIGNED' &&
+          permaventSalesScope.primarySalesRepCode !== null &&
+          permaventSalesScope.salesRepCodes.includes(
+            permaventSalesScope.primarySalesRepCode,
+          )
+        ) {
+          permaventCategoryPerformanceContext =
+            await this.permaventSalesScopeService.resolveCategoryPerformancePriorities(
+              userAuthContext,
+              permaventSalesScope.primarySalesRepCode,
+            );
+        }
       }
     }
 
@@ -382,6 +402,7 @@ export class RouteTriggerService {
         userWorkspaceId,
         permaventSalesScope,
         permaventActorContext,
+        permaventCategoryPerformanceContext,
       });
     } catch (error) {
       if (

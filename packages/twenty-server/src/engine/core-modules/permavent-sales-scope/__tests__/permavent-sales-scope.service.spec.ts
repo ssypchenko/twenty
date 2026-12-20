@@ -25,10 +25,12 @@ const createContext = (
 describe('PermaventSalesScopeService', () => {
   const getConfigValue = jest.fn();
   const createSalesScopeContext = jest.fn();
+  const resolveCategoryPerformancePriorities = jest.fn();
   const service = new PermaventSalesScopeService(
     { get: getConfigValue } as unknown as TwentyConfigService,
     {
       create: createSalesScopeContext,
+      resolveCategoryPerformancePriorities,
     } as unknown as PermaventSalesScopeContextFactory,
   );
 
@@ -94,6 +96,40 @@ describe('PermaventSalesScopeService', () => {
       userEmail: 'sales.rep@example.test',
       roleUniversalIdentifier: 'sales-rep-role-universal-identifier',
       isRestrictedSalesRep: true,
+    });
+  });
+
+  it('does not read optional category priorities while their feature flag is disabled', async () => {
+    await expect(
+      service.resolveCategoryPerformancePriorities(authContext, 'DM'),
+    ).resolves.toEqual({
+      prioritySettingsAvailable: false,
+      priorityCategoryCodes: [],
+    });
+
+    expect(resolveCategoryPerformancePriorities).not.toHaveBeenCalled();
+  });
+
+  it('resolves category priorities without requiring Weekly Sales Report', async () => {
+    getConfigValue.mockImplementation(
+      (key: string) =>
+        key === 'PERMAVENT_CATEGORY_PERFORMANCE_PRIORITIES_ENABLED',
+    );
+    resolveCategoryPerformancePriorities.mockResolvedValue({
+      available: true,
+      categoryCodes: ['01', '16'],
+    });
+
+    await expect(
+      service.resolveCategoryPerformancePriorities(authContext, 'DM'),
+    ).resolves.toEqual({
+      prioritySettingsAvailable: true,
+      priorityCategoryCodes: ['01', '16'],
+    });
+
+    expect(resolveCategoryPerformancePriorities).toHaveBeenCalledWith({
+      authContext,
+      expectedPrimarySalesRepCode: 'DM',
     });
   });
 });

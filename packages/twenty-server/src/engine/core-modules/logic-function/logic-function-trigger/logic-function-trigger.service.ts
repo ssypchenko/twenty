@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Request } from 'express';
 import {
+  type PermaventCategoryPerformanceContext,
   type PermaventLogicFunctionActorContext,
   type PermaventSalesScope,
 } from 'twenty-shared/types';
@@ -37,6 +38,7 @@ export class LogicFunctionTriggerService {
     userWorkspaceId,
     permaventSalesScope,
     permaventActorContext,
+    permaventCategoryPerformanceContext,
   }: {
     logicFunction: LogicFunctionEntity;
     request: Request;
@@ -47,6 +49,7 @@ export class LogicFunctionTriggerService {
     userWorkspaceId?: string | null;
     permaventSalesScope?: PermaventSalesScope | null;
     permaventActorContext?: PermaventLogicFunctionActorContext | null;
+    permaventCategoryPerformanceContext?: PermaventCategoryPerformanceContext;
   }): Promise<LogicFunctionTriggerOutcome> {
     const event = buildLogicFunctionEvent({
       request,
@@ -59,6 +62,9 @@ export class LogicFunctionTriggerService {
       userWorkspaceId: userWorkspaceId ?? null,
       permaventSalesScope: permaventSalesScope ?? null,
       permaventActorContext: permaventActorContext ?? null,
+      ...(isDefined(permaventCategoryPerformanceContext)
+        ? { permaventCategoryPerformanceContext }
+        : {}),
     });
 
     const result = await this.logicFunctionExecutorService.execute({

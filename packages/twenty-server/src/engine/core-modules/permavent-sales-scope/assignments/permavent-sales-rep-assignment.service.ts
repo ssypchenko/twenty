@@ -16,8 +16,14 @@ type FindSalesRepAssignmentsInput = {
 };
 
 type PermaventSalesRepAssignmentRecord = ObjectLiteral & {
+  assignmentId: string | null;
   erpSalesRepCode: string | null;
   isPrimary: boolean | null;
+};
+
+export type PermaventSalesRepCategoryPriorities = {
+  available: boolean;
+  categoryCodes: string[];
 };
 
 @Injectable()
@@ -98,6 +104,106 @@ export class PermaventSalesRepAssignmentService {
     }
   }
 
+  public async findPrimarySalesRepCategoryPriorities({
+    workspaceId,
+    workspaceMemberId,
+    expectedPrimarySalesRepCode,
+    at = new Date(),
+  }: FindSalesRepAssignmentsInput & {
+    expectedPrimarySalesRepCode: string;
+  }): Promise<PermaventSalesRepCategoryPriorities> {
+    const unavailable: PermaventSalesRepCategoryPriorities = {
+      available: false,
+      categoryCodes: [],
+    };
+
+    if (workspaceMemberId === null) {
+      return unavailable;
+    }
+
+    try {
+      const queryInput = { workspaceId, workspaceMemberId, at };
+      const initialAssignments = await this.findActiveAssignments({
+        ...queryInput,
+        isPrimary: true,
+      });
+
+      if (initialAssignments.length !== 1) {
+        return unavailable;
+      }
+
+      const [initialAssignment] = initialAssignments;
+      const initialSalesRepCode = normalisePermaventSalesRepCode(
+        initialAssignment.erpSalesRepCode ?? '',
+      );
+      const expectedSalesRepCode = normalisePermaventSalesRepCode(
+        expectedPrimarySalesRepCode,
+      );
+
+      if (
+        !initialAssignment.assignmentId ||
+        initialSalesRepCode !== expectedSalesRepCode
+      ) {
+        return unavailable;
+      }
+
+      const preferenceRows = await this.findPriorityCategoryCodesByAssignmentId(
+        {
+          ...queryInput,
+          assignmentId: initialAssignment.assignmentId,
+        },
+      );
+
+      if (
+        preferenceRows.length !== 1 ||
+        !Object.prototype.hasOwnProperty.call(
+          preferenceRows[0],
+          'priorityCategoryCodes',
+        )
+      ) {
+        return unavailable;
+      }
+
+      const currentAssignments = await this.findActiveAssignments({
+        ...queryInput,
+        isPrimary: true,
+      });
+
+      if (
+        currentAssignments.length !== 1 ||
+        currentAssignments[0].assignmentId !== initialAssignment.assignmentId ||
+        normalisePermaventSalesRepCode(
+          currentAssignments[0].erpSalesRepCode ?? '',
+        ) !== expectedSalesRepCode
+      ) {
+        return unavailable;
+      }
+
+      const rawCategoryCodes = preferenceRows[0].priorityCategoryCodes;
+
+      if (rawCategoryCodes !== null && typeof rawCategoryCodes !== 'string') {
+        return unavailable;
+      }
+
+      const categoryCodes = [
+        ...new Set(
+          (rawCategoryCodes ?? '')
+            .split(',')
+            .map((categoryCode) => categoryCode.trim().toUpperCase())
+            .filter((categoryCode) => categoryCode.length > 0),
+        ),
+      ].sort();
+
+      return { available: true, categoryCodes };
+    } catch {
+      this.logger.warn(
+        'Unable to resolve optional Category Performance priority settings.',
+      );
+
+      return unavailable;
+    }
+  }
+
   private async findActiveAssignments({
     workspaceId,
     workspaceMemberId,
@@ -117,6 +223,7 @@ export class PermaventSalesRepAssignmentService {
         const queryBuilder = assignmentRepository
           .createQueryBuilder('assignment')
           .select('assignment.erpsalesrepcode', 'erpSalesRepCode')
+          .addSelect('assignment.id', 'assignmentId')
           .addSelect('assignment.isprimary', 'isPrimary')
           .where('assignment.salesRepId = :workspaceMemberId', {
             workspaceMemberId,
@@ -139,6 +246,49 @@ export class PermaventSalesRepAssignmentService {
         return await queryBuilder
           .orderBy('assignment.erpsalesrepcode', 'ASC')
           .getRawMany<PermaventSalesRepAssignmentRecord>();
+      },
+      buildSystemAuthContext(workspaceId),
+    );
+  }
+
+  private async findPriorityCategoryCodesByAssignmentId({
+    workspaceId,
+    workspaceMemberId,
+    assignmentId,
+    at,
+  }: FindSalesRepAssignmentsInput & {
+    assignmentId: string;
+  }): Promise<Array<ObjectLiteral & { priorityCategoryCodes: string | null }>> {
+    const businessDate = this.formatBusinessDate(at ?? new Date());
+
+    return await this.workspaceOrmManager.executeInWorkspaceContext(
+      async () => {
+        const assignmentRepository =
+          await this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<ObjectLiteral>(
+            PERMAVENT_ASSIGNMENT_OBJECT_NAME,
+          );
+
+        return await assignmentRepository
+          .createQueryBuilder('assignment')
+          .select('assignment.prioritycategorycodes', 'priorityCategoryCodes')
+          .where('assignment.id = :assignmentId', { assignmentId })
+          .andWhere('assignment.salesRepId = :workspaceMemberId', {
+            workspaceMemberId,
+          })
+          .andWhere('assignment.deletedAt IS NULL')
+          .andWhere('assignment.isactive = true')
+          .andWhere('assignment.isprimary = true')
+          .andWhere(
+            '(assignment.validfrom IS NULL OR assignment.validfrom <= :businessDate)',
+            { businessDate },
+          )
+          .andWhere(
+            '(assignment.validto IS NULL OR assignment.validto > :businessDate)',
+            { businessDate },
+          )
+          .getRawMany<
+            ObjectLiteral & { priorityCategoryCodes: string | null }
+          >();
       },
       buildSystemAuthContext(workspaceId),
     );

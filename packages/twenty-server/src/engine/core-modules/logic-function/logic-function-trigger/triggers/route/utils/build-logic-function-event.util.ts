@@ -2,6 +2,7 @@ import { type RawBodyRequest } from '@nestjs/common';
 import { type Request } from 'express';
 import {
   type LogicFunctionEvent,
+  type PermaventCategoryPerformanceContext,
   type PermaventLogicFunctionActorContext,
   type PermaventSalesScope,
 } from 'twenty-shared/types';
@@ -168,6 +169,7 @@ export const buildLogicFunctionEvent = ({
   userWorkspaceId,
   permaventSalesScope = null,
   permaventActorContext = null,
+  permaventCategoryPerformanceContext,
 }: {
   request: Pick<
     RawBodyRequest<Request>,
@@ -181,6 +183,7 @@ export const buildLogicFunctionEvent = ({
   userWorkspaceId: string | null;
   permaventSalesScope?: PermaventSalesScope | null;
   permaventActorContext?: PermaventLogicFunctionActorContext | null;
+  permaventCategoryPerformanceContext?: PermaventCategoryPerformanceContext;
 }): LogicFunctionEvent => {
   const rawBody = extractRawBody(request);
 
@@ -206,5 +209,8 @@ export const buildLogicFunctionEvent = ({
     userWorkspaceId,
     permaventSalesScope,
     permaventActorContext,
+    ...(isDefined(permaventCategoryPerformanceContext)
+      ? { permaventCategoryPerformanceContext }
+      : {}),
   };
 };

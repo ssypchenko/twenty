@@ -8,11 +8,13 @@ describe('PermaventSalesScopeContextFactory', () => {
   const getOrRecompute = jest.fn();
   const findAllowedSalesRepCodes = jest.fn();
   const findPrimarySalesRepCode = jest.fn();
+  const findPrimarySalesRepCategoryPriorities = jest.fn();
   const factory = new PermaventSalesScopeContextFactory(
     { getOrRecompute } as unknown as WorkspaceCacheService,
     {
       findAllowedSalesRepCodes,
       findPrimarySalesRepCode,
+      findPrimarySalesRepCategoryPriorities,
     } as unknown as PermaventSalesRepAssignmentService,
   );
 
@@ -71,6 +73,33 @@ describe('PermaventSalesScopeContextFactory', () => {
       workspaceId: 'workspace-id',
       workspaceMemberId: 'workspace-member-id',
     });
+
+    findPrimarySalesRepCategoryPriorities.mockResolvedValue({
+      available: true,
+      categoryCodes: ['01', '16'],
+    });
+
+    await expect(
+      factory.resolveCategoryPerformancePriorities({
+        authContext,
+        expectedPrimarySalesRepCode: 'DT',
+      }),
+    ).resolves.toEqual({
+      available: true,
+      categoryCodes: ['01', '16'],
+    });
+    expect(findPrimarySalesRepCategoryPriorities).toHaveBeenCalledWith({
+      workspaceId: 'workspace-id',
+      workspaceMemberId: 'workspace-member-id',
+      expectedPrimarySalesRepCode: 'DT',
+    });
+
+    await expect(
+      factory.resolveCategoryPerformancePriorities({
+        authContext,
+        expectedPrimarySalesRepCode: 'RT',
+      }),
+    ).resolves.toEqual({ available: false, categoryCodes: [] });
   });
 
   it('should reject a plain API-key context without a delegated actor', async () => {
