@@ -474,6 +474,45 @@ describe('buildLogicFunctionEvent', () => {
     expect(result.body).not.toEqual(permaventSalesScope);
   });
 
+  it('keeps category priority context server-derived and optional for unrelated events', () => {
+    const permaventCategoryPerformanceContext = {
+      prioritySettingsAvailable: true,
+      priorityCategoryCodes: ['01', '16'],
+    };
+    const request = createMockRequest({
+      body: {
+        permaventCategoryPerformanceContext: {
+          prioritySettingsAvailable: true,
+          priorityCategoryCodes: ['ALL'],
+        },
+      },
+    });
+    const eventInput = {
+      request,
+      pathParameters: {},
+      forwardedRequestHeaders: [],
+      userWorkspaceId: 'uws-1',
+      permaventCategoryPerformanceContext,
+    };
+    const result = buildLogicFunctionEvent(
+      eventInput as Parameters<typeof buildLogicFunctionEvent>[0],
+    );
+    const unrelatedResult = buildLogicFunctionEvent({
+      request: createMockRequest(),
+      pathParameters: {},
+      forwardedRequestHeaders: [],
+      userWorkspaceId: null,
+    });
+
+    expect(result.permaventCategoryPerformanceContext).toEqual(
+      permaventCategoryPerformanceContext,
+    );
+    expect(result.body).not.toEqual(permaventCategoryPerformanceContext);
+    expect(unrelatedResult).not.toHaveProperty(
+      'permaventCategoryPerformanceContext',
+    );
+  });
+
   it('should preserve the request path as-is', () => {
     const request = createMockRequest({
       path: '/s/api/users',

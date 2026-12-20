@@ -73,4 +73,34 @@ export class PermaventSalesScopeService {
       isRestrictedSalesRep: context.isRestrictedSalesRep,
     };
   }
+
+  public async resolveCategoryPerformancePriorities(
+    authContext: WorkspaceAuthContext,
+    expectedPrimarySalesRepCode: string,
+  ): Promise<{
+    prioritySettingsAvailable: boolean;
+    priorityCategoryCodes: string[];
+  }> {
+    if (
+      !this.twentyConfigService.get(
+        'PERMAVENT_CATEGORY_PERFORMANCE_PRIORITIES_ENABLED',
+      )
+    ) {
+      return {
+        prioritySettingsAvailable: false,
+        priorityCategoryCodes: [],
+      };
+    }
+
+    const priorities =
+      await this.salesScopeContextFactory.resolveCategoryPerformancePriorities({
+        authContext,
+        expectedPrimarySalesRepCode,
+      });
+
+    return {
+      prioritySettingsAvailable: priorities.available,
+      priorityCategoryCodes: priorities.categoryCodes,
+    };
+  }
 }

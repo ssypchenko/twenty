@@ -91,4 +91,109 @@ describe('PermaventSalesRepAssignmentService', () => {
       'assignment.isprimary = true',
     );
   });
+
+  it('returns deduplicated priority category codes only while the same primary row remains effective', async () => {
+    queryBuilder.getRawMany
+      .mockResolvedValueOnce([
+        {
+          assignmentId: 'assignment-1',
+          erpSalesRepCode: 'dm',
+          isPrimary: true,
+        },
+      ])
+      .mockResolvedValueOnce([{ priorityCategoryCodes: ' 01,16,01,, ' }])
+      .mockResolvedValueOnce([
+        {
+          assignmentId: 'assignment-1',
+          erpSalesRepCode: 'DM',
+          isPrimary: true,
+        },
+      ]);
+
+    const result = await (
+      service as unknown as {
+        findPrimarySalesRepCategoryPriorities: (input: {
+          workspaceId: string;
+          workspaceMemberId: string;
+          expectedPrimarySalesRepCode: string;
+        }) => Promise<unknown>;
+      }
+    ).findPrimarySalesRepCategoryPriorities({
+      workspaceId: 'workspace-id',
+      workspaceMemberId: 'workspace-member-id',
+      expectedPrimarySalesRepCode: 'DM',
+    });
+
+    expect(result).toEqual({
+      available: true,
+      categoryCodes: ['01', '16'],
+    });
+    expect(queryBuilder.select).toHaveBeenCalledWith(
+      'assignment.prioritycategorycodes',
+      'priorityCategoryCodes',
+    );
+  });
+
+  it('discards optional priority values when the effective primary assignment changes', async () => {
+    queryBuilder.getRawMany
+      .mockResolvedValueOnce([
+        {
+          assignmentId: 'assignment-1',
+          erpSalesRepCode: 'DM',
+          isPrimary: true,
+        },
+      ])
+      .mockResolvedValueOnce([{ priorityCategoryCodes: '01' }])
+      .mockResolvedValueOnce([
+        {
+          assignmentId: 'assignment-2',
+          erpSalesRepCode: 'DM',
+          isPrimary: true,
+        },
+      ]);
+
+    const result = await (
+      service as unknown as {
+        findPrimarySalesRepCategoryPriorities: (input: {
+          workspaceId: string;
+          workspaceMemberId: string;
+          expectedPrimarySalesRepCode: string;
+        }) => Promise<unknown>;
+      }
+    ).findPrimarySalesRepCategoryPriorities({
+      workspaceId: 'workspace-id',
+      workspaceMemberId: 'workspace-member-id',
+      expectedPrimarySalesRepCode: 'DM',
+    });
+
+    expect(result).toEqual({ available: false, categoryCodes: [] });
+  });
+
+  it('treats a missing optional preference field as unavailable without throwing', async () => {
+    queryBuilder.getRawMany
+      .mockResolvedValueOnce([
+        {
+          assignmentId: 'assignment-1',
+          erpSalesRepCode: 'DM',
+          isPrimary: true,
+        },
+      ])
+      .mockRejectedValueOnce(new Error('Column is not available'));
+
+    const result = await (
+      service as unknown as {
+        findPrimarySalesRepCategoryPriorities: (input: {
+          workspaceId: string;
+          workspaceMemberId: string;
+          expectedPrimarySalesRepCode: string;
+        }) => Promise<unknown>;
+      }
+    ).findPrimarySalesRepCategoryPriorities({
+      workspaceId: 'workspace-id',
+      workspaceMemberId: 'workspace-member-id',
+      expectedPrimarySalesRepCode: 'DM',
+    });
+
+    expect(result).toEqual({ available: false, categoryCodes: [] });
+  });
 });

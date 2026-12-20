@@ -4,7 +4,10 @@ import { isDefined } from 'twenty-shared/utils';
 
 import { isDelegatedApiKeyAuthContext } from 'src/engine/core-modules/auth/guards/is-delegated-api-key-auth-context.guard';
 import { isUserAuthContext } from 'src/engine/core-modules/auth/guards/is-user-auth-context.guard';
-import { PermaventSalesRepAssignmentService } from 'src/engine/core-modules/permavent-sales-scope/assignments/permavent-sales-rep-assignment.service';
+import {
+  PermaventSalesRepAssignmentService,
+  type PermaventSalesRepCategoryPriorities,
+} from 'src/engine/core-modules/permavent-sales-scope/assignments/permavent-sales-rep-assignment.service';
 import { PERMAVENT_ROLE_UNIVERSAL_IDENTIFIERS } from 'src/engine/core-modules/permavent-sales-scope/constants/permavent-role-universal-identifiers.constant';
 import { type PermaventSalesScopeContext } from 'src/engine/core-modules/permavent-sales-scope/context/permavent-sales-scope-context.type';
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
@@ -41,6 +44,37 @@ export class PermaventSalesScopeContextFactory {
     this.contextByAuthContext.set(authContext, contextPromise);
 
     return contextPromise;
+  }
+
+  public async resolveCategoryPerformancePriorities({
+    authContext,
+    expectedPrimarySalesRepCode,
+  }: {
+    authContext: WorkspaceAuthContext;
+    expectedPrimarySalesRepCode: string;
+  }): Promise<PermaventSalesRepCategoryPriorities> {
+    const unavailable: PermaventSalesRepCategoryPriorities = {
+      available: false,
+      categoryCodes: [],
+    };
+    const context = await this.create(authContext);
+
+    if (
+      !context.isSupportedUserContext ||
+      !context.isRestrictedSalesRep ||
+      context.workspaceId === null ||
+      context.workspaceMemberId === null ||
+      context.primarySalesRepCode !== expectedPrimarySalesRepCode ||
+      !context.allowedSalesRepCodes.includes(expectedPrimarySalesRepCode)
+    ) {
+      return unavailable;
+    }
+
+    return await this.assignmentService.findPrimarySalesRepCategoryPriorities({
+      workspaceId: context.workspaceId,
+      workspaceMemberId: context.workspaceMemberId,
+      expectedPrimarySalesRepCode,
+    });
   }
 
   private async createContext(
