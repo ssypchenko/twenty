@@ -158,7 +158,7 @@ const expectedBranding = [
         ...passwordProps,
         hasPassword: true,
       }),
-      expectedValues: [passwordProps.duration, linkHref(passwordProps.link), ">Reset<"],
+      expectedValues: [passwordProps.duration, linkHref(passwordProps.link), "Reset password"],
       forbiddenValues: ["{duration}"],
     },
     {
@@ -166,7 +166,7 @@ const expectedBranding = [
         ...passwordProps,
         hasPassword: false,
       }),
-      expectedValues: [passwordProps.duration, linkHref(passwordProps.link), ">Set<"],
+      expectedValues: [passwordProps.duration, linkHref(passwordProps.link), "Set password"],
       forbiddenValues: ["{duration}"],
     },
     {
@@ -175,7 +175,7 @@ const expectedBranding = [
         linkHref(inviteProps.link),
         inviteProps.workspace.name,
         inviteProps.sender.email,
-        ">Accept invite<",
+        "Accept invitation",
       ],
       forbiddenValues: ["{workspaceName}", "{senderEmail}", "{senderName}"],
     },
