@@ -270,7 +270,7 @@ export class PermaventSalesRepAssignmentService {
 
         return await assignmentRepository
           .createQueryBuilder('assignment')
-          .select('assignment.prioritycategorycodes', 'priorityCategoryCodes')
+          .select('assignment.priorityCategoryCodes', 'priorityCategoryCodes')
           .where('assignment.id = :assignmentId', { assignmentId })
           .andWhere('assignment.salesRepId = :workspaceMemberId', {
             workspaceMemberId,

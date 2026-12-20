@@ -129,7 +129,7 @@ describe('PermaventSalesRepAssignmentService', () => {
       categoryCodes: ['01', '16'],
     });
     expect(queryBuilder.select).toHaveBeenCalledWith(
-      'assignment.prioritycategorycodes',
+      'assignment.priorityCategoryCodes',
       'priorityCategoryCodes',
     );
   });
