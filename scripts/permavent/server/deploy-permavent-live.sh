@@ -55,7 +55,7 @@ database_and_redis=$(docker inspect -f '{{.Id}}' twenty-db-1 twenty-redis-1)
 check_health
 "$backup" --check
 
-label="pre-live-$(date -u +%Y%m%dT%H%M%SZ)"
+label="pre-live-$(date -u +%Y%m%d-%H%M%S)"
 "$backup" --label "$label"
 bundle=$(find "$backup_root" -mindepth 1 -maxdepth 1 -type d -name "live-backup-*-$label" -print)
 [[ -n "$bundle" && "$bundle" != *$'\n'* ]] || fail 'Could not identify one fresh backup bundle.'
